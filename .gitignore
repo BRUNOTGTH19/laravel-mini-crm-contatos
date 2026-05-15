@@ -28,3 +28,4 @@ Thumbs.db
 
 /storage/framework/views/*.php
 /storage/framework/cache/data/*
+/bootstrap/cache/*.php

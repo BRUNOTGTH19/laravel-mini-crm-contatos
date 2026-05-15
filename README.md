@@ -1,58 +1,206 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Mini CRM de Contatos
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+API REST para gerenciamento de contatos com processamento assíncrono de score e transmissão em tempo real via WebSockets.
 
-## About Laravel
+Construída com **Laravel 13**, seguindo os princípios de **DDD (Domain-Driven Design)**, **Clean Architecture** e **TDD**.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Arquitetura
+app/
+├── Application/          # Casos de Uso e DTOs
+│   └── Contacts/
+│       ├── DTOs/
+│       ├── Exceptions/
+│       └── UseCases/
+├── Domain/               # Regras de negócio puras (agnósticas ao framework)
+│   └── Contacts/
+│       ├── Entities/
+│       ├── Events/
+│       ├── Repositories/
+│       ├── Services/
+│       │   └── Strategies/
+│       └── ValueObjects/
+└── Infrastructure/       # Implementações concretas (Laravel)
+└── Contacts/
+├── Events/
+├── Http/
+│   ├── Controllers/
+│   ├── Requests/
+│   └── Resources/
+├── Jobs/
+├── Listeners/
+├── Models/
+├── Observers/
+└── Repositories/
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Requisitos
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- PHP 8.2+
+- Composer
+- MySQL
+- Redis
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Instalação
 
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### 1. Clone o repositório
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone <url-do-repositorio>
+cd mini-crm
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### 2. Instale as dependências
 
-## Contributing
+```bash
+composer install
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 3. Configure o ambiente
 
-## Code of Conduct
+```bash
+cp .env.example .env
+php artisan key:generate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Edite o `.env` com suas credenciais:
 
-## Security Vulnerabilities
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=mini_crm
+DB_USERNAME=root
+DB_PASSWORD=
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=null
+REDIS_PORT=6379
 
-## License
+QUEUE_CONNECTION=redis
+BROADCAST_CONNECTION=reverb
+CACHE_STORE=redis
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+REVERB_APP_ID=123456
+REVERB_APP_KEY=reverb-key
+REVERB_APP_SECRET=reverb-secret
+REVERB_HOST=localhost
+REVERB_PORT=8080
+REVERB_SCHEME=http
+```
+
+### 4. Rode as migrations
+
+```bash
+php artisan migrate
+```
+
+---
+
+## Subindo o ambiente
+
+Abra **4 terminais** e rode cada comando em um:
+
+**Terminal 1 — Servidor HTTP:**
+```bash
+php artisan serve
+```
+
+**Terminal 2 — WebSocket (Reverb):**
+```bash
+php artisan reverb:start
+```
+
+**Terminal 3 — Fila (Queue Worker):**
+```bash
+php artisan queue:work redis --tries=3
+```
+
+---
+
+## Endpoints
+
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/api/contacts` | Listar contatos (paginado) |
+| `POST` | `/api/contacts` | Criar contato |
+| `GET` | `/api/contacts/{id}` | Exibir contato |
+| `PUT` | `/api/contacts/{id}` | Atualizar contato |
+| `DELETE` | `/api/contacts/{id}` | Excluir contato (soft delete) |
+| `POST` | `/api/contacts/{id}/process-score` | Disparar processamento de score |
+
+### Exemplo — Criar contato
+
+```bash
+curl -X POST http://localhost:8000/api/contacts \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"name": "Bruno Silva", "email": "bruno@empresa.com.br", "phone": "(11) 98765-4321"}'
+```
+
+### Exemplo — Disparar score
+
+```bash
+curl -X POST http://localhost:8000/api/contacts/1/process-score \
+  -H "Accept: application/json"
+```
+
+---
+
+## Fluxo de Processamento de Score
+
+1. `POST /api/contacts/{id}/process-score` enfileira o job
+2. O Job muda o status para `processing`
+3. O score é calculado pelas seguintes regras (Strategy Pattern):
+   - **+20** — e-mail com domínio corporativo (não gmail, hotmail, yahoo)
+   - **+10** — e-mail terminado em `.br`
+   - **+10** — nome completo (mais de uma palavra)
+   - **+20** — telefone com DDD de SP (11–19)
+   - **+10** — telefone com DDD de outros estados
+4. Status atualizado para `active` (ou `failed` em caso de erro)
+5. Evento `ContactScoreProcessed` disparado
+6. Listener grava em `storage/logs/contact.log`
+7. Broadcast via Reverb no canal `contacts.{id}`
+
+---
+
+## WebSocket — Teste em tempo real
+
+Abra no navegador:
+http://localhost:8000/websocket-test.html
+
+1. Insira o ID do contato
+2. Clique em **Conectar**
+3. Dispare o `process-score` via API
+4. O evento `ContactScoreUpdated` chegará em tempo real
+
+---
+
+## Rodando os testes
+
+```bash
+php artisan test
+```
+
+Apenas testes de unidade:
+
+```bash
+php artisan test --testsuite=Unit
+```
+
+Apenas testes de integração:
+
+```bash
+php artisan test --testsuite=Feature
+```
+
+---
+
+## Logs
+
+- **Laravel:** `storage/logs/laravel.log`
+- **Score processado:** `storage/logs/contact.log`

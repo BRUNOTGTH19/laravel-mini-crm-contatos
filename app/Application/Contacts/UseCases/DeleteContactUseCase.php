@@ -14,11 +14,9 @@ class DeleteContactUseCase
     public function execute(int $id): void
     {
         $contact = $this->repository->findById($id);
-
         if (!$contact) {
             throw new ContactNotFoundException("Contact with ID {$id} not found.");
         }
-
         $this->repository->delete($id);
     }
 }

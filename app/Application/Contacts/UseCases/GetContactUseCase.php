@@ -15,11 +15,9 @@ class GetContactUseCase
     public function execute(int $id): Contact
     {
         $contact = $this->repository->findById($id);
-
         if (!$contact) {
             throw new ContactNotFoundException("Contact with ID {$id} not found.");
         }
-
         return $contact;
     }
 }

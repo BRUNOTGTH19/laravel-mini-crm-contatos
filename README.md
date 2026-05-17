@@ -1,99 +1,206 @@
-# Desafio Técnico – Mini CRM de Contatos (DDD & TDD)
+# Mini CRM de Contatos
 
-Este desafio tem como objetivo avaliar suas habilidades avançadas em engenharia de software, design de arquitetura e fluência no ecossistema Laravel. 
+API REST para gerenciamento de contatos com processamento assíncrono de score e transmissão em tempo real via WebSockets.
 
-Você deverá construir uma pequena API REST para gerenciar contatos e acompanhar, em tempo real, a evolução do **score** (pontuação) desses contatos quando um processamento assíncrono for executado.
-
-**O foco principal não é apenas entregar a funcionalidade, mas como você estrutura o código.** Esperamos ver a aplicação de **SOLID**, **Domain-Driven Design (DDD)** (ou Arquitetura Hexagonal/Clean Architecture) e **Test-Driven Development (TDD)**.
+Construída com **Laravel 13**, seguindo os princípios de **DDD (Domain-Driven Design)**, **Clean Architecture** e **TDD**.
 
 ---
 
-## 1. Escopo Funcional
-
-### Modelo `Contact`
-
-| Campo          | Tipo               | Regras / Default                           |
-|----------------|--------------------|--------------------------------------------|
-| `id`           | bigint / PK        | auto-increment                             |
-| `name`         | string             | obrigatório                                |
-| `email`        | string único       | obrigatório \| formato e-mail              |
-| `phone`        | string             | obrigatório                                |
-| `score`        | integer            | default **0**                              |
-| `status`       | string (Enum)      | `pending`, `processing`, `active`, `failed`|
-| `processed_at` | timestamp nullable | preenchido após processamento do score     |
-| Timestamps     | `created_at`, `updated_at`, `deleted_at` (soft delete)            |
-
-### Endpoints CRUD
-
-| Método | Rota                      | Ação                     |
-|--------|---------------------------|--------------------------|
-| POST   | `/api/contacts`           | Criar contato (inicia como `pending` e score 0) |
-| GET    | `/api/contacts`           | Listar contatos (com paginação) |
-| GET    | `/api/contacts/{id}`      | Mostrar contato          |
-| PUT    | `/api/contacts/{id}`      | Atualizar contato        |
-| DELETE | `/api/contacts/{id}`      | Excluir contato (soft)   |
-
-### Fluxo de Processamento de Score (Regras de Negócio)
-
-1. **Endpoint de Gatilho**
-   `POST /api/contacts/{id}/process-score`
-
-2. **Processamento Assíncrono (Job)**
-   A rota deve enfileirar o processamento. O Job mudará o status do contato para `processing`.
-
-3. **Cálculo do Score (Domínio)**
-   O score não é aleatório. Ele deve ser calculado por um **Domain Service** ou **Use Case** isolado, baseado nas seguintes regras de negócio (utilize padrões como *Strategy* para permitir fácil extensão futura):
-   - **E-mail**: Domínios corporativos (não gmail, hotmail, yahoo) ganham +20 pontos. E-mails terminados em `.br` ganham +10 pontos.
-   - **Nome**: Nomes completos (com mais de uma palavra) ganham +10 pontos.
-   - **Telefone**: Se possuir código de área (DDD) válido do estado de São Paulo (11 a 19), ganha +20 pontos. Se for de outros estados, +10 pontos.
-   - *(A carga de cálculo pode ser simulada com um `sleep(1)` ou `sleep(2)` para emular demora e validar o fluxo assíncrono).*
-
-4. **Finalização**
-   - O status do contato passa para `active` (ou `failed` caso ocorra alguma falha na regra).
-   - O score calculado é salvo e a data em `processed_at` é preenchida.
-   - Um evento de domínio `ContactScoreProcessed` é disparado.
-
-5. **Reação ao Evento (Listeners & WebSockets)**
-   - **Log**: Um Listener grava no arquivo `storage/logs/contact.log` (ID, email, novo score, status).
-   - **Broadcast via Reverb**: A atualização do contato deve ser enviada para o frontend via websockets (canal `contacts.{id}`).
+## Arquitetura
+app/
+├── Application/          # Casos de Uso e DTOs
+│   └── Contacts/
+│       ├── DTOs/
+│       ├── Exceptions/
+│       └── UseCases/
+├── Domain/               # Regras de negócio puras (agnósticas ao framework)
+│   └── Contacts/
+│       ├── Entities/
+│       ├── Events/
+│       ├── Repositories/
+│       ├── Services/
+│       │   └── Strategies/
+│       └── ValueObjects/
+└── Infrastructure/       # Implementações concretas (Laravel)
+└── Contacts/
+├── Events/
+├── Http/
+│   ├── Controllers/
+│   ├── Requests/
+│   └── Resources/
+├── Jobs/
+├── Listeners/
+├── Models/
+├── Observers/
+└── Repositories/
 
 ---
 
-## 2. Requisitos Arquiteturais e Técnicos
+## Requisitos
 
-Esperamos que sua solução se afaste do padrão clássico MVC "fat-controller / fat-model" do Laravel e utilize conceitos de **DDD / Arquitetura Limpa**.
-
-| Área | Requisito Esperado |
-| :--- | :--- |
-| **Domain Layer** | Suas regras de negócio (ex: cálculo do score, mudança de status) devem ser **agnósticas ao framework**. Utilize entidades ricas e *Value Objects* (ex: para Email, Phone, Status). |
-| **Application Layer** | Implemente *Use Cases* (ou *Actions*) para orquestrar as operações (ex: `CreateContactUseCase`, `CalculateScoreUseCase`). |
-| **Infrastructure Layer** | Aqui entram os recursos do Laravel: Controllers, Repositórios (Eloquent), Jobs, Events, Listeners e Requests. |
-| **Inversão de Dependência** | Utilize Interfaces para acoplar os *Use Cases* à infraestrutura (Repositories). Configure as dependências no *Service Container* do Laravel. |
-| **Validação e Saída** | Use **Form Requests** para validação de entrada (HTTP) e **API Resources** para padronizar o JSON de saída. |
-| **Queue & Broadcast** | Use **Redis** para a fila e **Laravel Reverb** para o WebSocket. Inclua um exemplo simples (HTML/JS) no `README` de como escutar o canal. |
+- PHP 8.2+
+- Composer
+- MySQL
+- Redis
 
 ---
 
-## 3. Critérios de Avaliação
+## Instalação
 
-Avaliaremos severamente a qualidade do seu código, não apenas se a API "funciona".
+### 1. Clone o repositório
 
-| Peso | Critério                                                                                         |
-|------|--------------------------------------------------------------------------------------------------|
-| ⭐⭐⭐  | **Arquitetura & SOLID**: Separação clara entre Domínio, Aplicação e Infraestrutura. Correto uso de injeção de dependência e segregação de responsabilidades. |
-| ⭐⭐⭐  | **Testes (TDD)**: Seu histórico de commits deve preferencialmente demonstrar o ciclo red-green-refactor. Exigimos **Testes de Unidade** para a camada de Domínio/Aplicação (mockando infraestrutura) e **Testes de Integração (Feature)** para os endpoints e integração com banco/filas. |
-| ⭐⭐   | **Design de Código (Design Patterns)**: Uso adequado de padrões como *Strategy*, *Value Objects* e *Repository Pattern*. Entidades anêmicas custarão pontos. |
-| ⭐⭐   | **Fluência no Laravel**: Uso correto de Form Requests, API Resources, Jobs, Events/Listeners, Reverb e Observers (ex: `saving` para normalizar o formato do telefone). |
-| ⭐    | **Documentação & Setup**: Clareza no README.md ensinando a subir o ambiente (Laravel Sail ou Docker Compose customizado), rodar migrations, filas, websockets e rodar os testes. |
+```bash
+git clone <url-do-repositorio>
+cd mini-crm
+```
+
+### 2. Instale as dependências
+
+```bash
+composer install
+```
+
+### 3. Configure o ambiente
+
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+Edite o `.env` com suas credenciais:
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=mini_crm
+DB_USERNAME=root
+DB_PASSWORD=
+
+REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=null
+REDIS_PORT=6379
+
+QUEUE_CONNECTION=redis
+BROADCAST_CONNECTION=reverb
+CACHE_STORE=redis
+
+REVERB_APP_ID=123456
+REVERB_APP_KEY=reverb-key
+REVERB_APP_SECRET=reverb-secret
+REVERB_HOST=localhost
+REVERB_PORT=8080
+REVERB_SCHEME=http
+```
+
+### 4. Rode as migrations
+
+```bash
+php artisan migrate
+```
 
 ---
 
-## 4. Instruções de Entrega
+## Subindo o ambiente
 
-1. **Faça um fork/clone** deste repositório e inicie o desenvolvimento.
-2. Certifique-se de que os testes podem ser executados facilmente por quem for avaliar o teste (ex: `php artisan test`).
-3. Faça *commits* semânticos e granulares que demonstrem sua linha de raciocínio e a adoção do TDD.
-4. Quando finalizar, publique em um repositório seu (pode ser privado, basta nos dar acesso) e nos envie o link.
-5. **Prazo de entrega sugerido**: 7 dias. Foque na qualidade da arquitetura e dos testes, mesmo que o escopo funcional não esteja 100% polido.
+Abra **4 terminais** e rode cada comando em um:
 
-Boa sorte 🚀
+**Terminal 1 — Servidor HTTP:**
+```bash
+php artisan serve
+```
+
+**Terminal 2 — WebSocket (Reverb):**
+```bash
+php artisan reverb:start
+```
+
+**Terminal 3 — Fila (Queue Worker):**
+```bash
+php artisan queue:work redis --tries=3
+```
+
+---
+
+## Endpoints
+
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/api/contacts` | Listar contatos (paginado) |
+| `POST` | `/api/contacts` | Criar contato |
+| `GET` | `/api/contacts/{id}` | Exibir contato |
+| `PUT` | `/api/contacts/{id}` | Atualizar contato |
+| `DELETE` | `/api/contacts/{id}` | Excluir contato (soft delete) |
+| `POST` | `/api/contacts/{id}/process-score` | Disparar processamento de score |
+
+### Exemplo — Criar contato
+
+```bash
+curl -X POST http://localhost:8000/api/contacts \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"name": "Bruno Silva", "email": "bruno@empresa.com.br", "phone": "(11) 98765-4321"}'
+```
+
+### Exemplo — Disparar score
+
+```bash
+curl -X POST http://localhost:8000/api/contacts/1/process-score \
+  -H "Accept: application/json"
+```
+
+---
+
+## Fluxo de Processamento de Score
+
+1. `POST /api/contacts/{id}/process-score` enfileira o job
+2. O Job muda o status para `processing`
+3. O score é calculado pelas seguintes regras (Strategy Pattern):
+   - **+20** — e-mail com domínio corporativo (não gmail, hotmail, yahoo)
+   - **+10** — e-mail terminado em `.br`
+   - **+10** — nome completo (mais de uma palavra)
+   - **+20** — telefone com DDD de SP (11–19)
+   - **+10** — telefone com DDD de outros estados
+4. Status atualizado para `active` (ou `failed` em caso de erro)
+5. Evento `ContactScoreProcessed` disparado
+6. Listener grava em `storage/logs/contact.log`
+7. Broadcast via Reverb no canal `contacts.{id}`
+
+---
+
+## WebSocket — Teste em tempo real
+
+Abra no navegador:
+http://localhost:8000/websocket-test.html
+
+1. Insira o ID do contato
+2. Clique em **Conectar**
+3. Dispare o `process-score` via API
+4. O evento `ContactScoreUpdated` chegará em tempo real
+
+---
+
+## Rodando os testes
+
+```bash
+php artisan test
+```
+
+Apenas testes de unidade:
+
+```bash
+php artisan test --testsuite=Unit
+```
+
+Apenas testes de integração:
+
+```bash
+php artisan test --testsuite=Feature
+```
+
+---
+
+## Logs
+
+- **Laravel:** `storage/logs/laravel.log`
+- **Score processado:** `storage/logs/contact.log`
